@@ -1,0 +1,122 @@
+﻿-- 1. Xóa CSDL cũ nếu tồn tại
+IF EXISTS (SELECT * FROM sys.databases WHERE name = 'NDKM')
+BEGIN
+    ALTER DATABASE NDKM SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE NDKM;
+END
+GO
+
+-- 2. Tạo lại CSDL mới
+CREATE DATABASE NDKM COLLATE Vietnamese_CI_AS;
+GO
+
+USE NDKM;
+GO
+
+-- 3. Xóa các bảng nếu có (theo thứ tự khóa ngoại)
+IF OBJECT_ID('DiemDanh') IS NOT NULL DROP TABLE DiemDanh;
+IF OBJECT_ID('MonHoc_SinhVien') IS NOT NULL DROP TABLE MonHoc_SinhVien;
+IF OBJECT_ID('MonHoc_GiangVien') IS NOT NULL DROP TABLE MonHoc_GiangVien;
+IF OBJECT_ID('LichHoc') IS NOT NULL DROP TABLE LichHoc;
+IF OBJECT_ID('GiangVien') IS NOT NULL DROP TABLE GiangVien;
+IF OBJECT_ID('MonHoc') IS NOT NULL DROP TABLE MonHoc;
+IF OBJECT_ID('LopHoc') IS NOT NULL DROP TABLE LopHoc;
+IF OBJECT_ID('SinhVien') IS NOT NULL DROP TABLE SinhVien;
+IF OBJECT_ID('Users') IS NOT NULL DROP TABLE Users;
+GO
+
+-- 4. Bảng LopHoc
+CREATE TABLE LopHoc (
+    ID_Lop INT IDENTITY(1,1) PRIMARY KEY,
+    TenLop NVARCHAR(100) NOT NULL,
+    ChuyenNganh NVARCHAR(100),
+    HeDaoTao NVARCHAR(50),
+    NamHoc NVARCHAR(20),
+    HocKi NVARCHAR(20)
+);
+GO
+
+-- 5. Bảng MonHoc
+CREATE TABLE MonHoc (
+    ID_MonHoc INT IDENTITY(1,1) PRIMARY KEY,
+    TenMonHoc NVARCHAR(100) NOT NULL,
+    LopTinChi NVARCHAR(50)
+);
+GO
+
+-- 6. Bảng GiangVien
+CREATE TABLE GiangVien (
+    ID_GiangVien INT IDENTITY(1,1) PRIMARY KEY,
+    TenGiangVien NVARCHAR(100) NOT NULL,
+    Email NVARCHAR(100),
+    SDT NVARCHAR(20)
+);
+GO
+
+-- 7. Bảng SinhVien (giữ nguyên ID_SinhVien, MSSV có thể là khóa duy nhất)
+CREATE TABLE SinhVien (
+    ID_SinhVien INT IDENTITY(1,1) PRIMARY KEY,
+    MSSV NVARCHAR(50) NOT NULL UNIQUE,
+    TenSinhVien NVARCHAR(100) NOT NULL,
+    ID_Lop INT,
+    CMND NVARCHAR(20),
+    GioiTinh NVARCHAR(10),
+    NgaySinh DATE,
+    Email NVARCHAR(100),
+    SDT NVARCHAR(20),
+    DiaChi NVARCHAR(255),
+    CoAnh BIT DEFAULT 0,
+    CONSTRAINT FK_SinhVien_LopHoc FOREIGN KEY (ID_Lop) REFERENCES LopHoc(ID_Lop) ON DELETE SET NULL
+);
+GO
+
+-- 8. Bảng Users
+CREATE TABLE Users (
+    ID INT IDENTITY(1,1) PRIMARY KEY,
+    Username NVARCHAR(50) UNIQUE NOT NULL,
+    Password NVARCHAR(255) NOT NULL,
+    Role NVARCHAR(20) NOT NULL, -- admin / giangvien / sinhvien
+    ID_SinhVien INT NULL FOREIGN KEY REFERENCES SinhVien(ID_SinhVien)
+);
+GO
+
+-- 9. Bảng LichHoc
+CREATE TABLE LichHoc (
+    ID_BuoiHoc INT IDENTITY(1,1) PRIMARY KEY,
+    Ngay DATE NOT NULL,
+    GioBatDau TIME NOT NULL,
+    GioKetThuc TIME NOT NULL,
+    ID_Lop INT NOT NULL FOREIGN KEY REFERENCES LopHoc(ID_Lop) ON DELETE CASCADE,
+    ID_MonHoc INT NOT NULL FOREIGN KEY REFERENCES MonHoc(ID_MonHoc) ON DELETE CASCADE,
+    ID_GiangVien INT NOT NULL FOREIGN KEY REFERENCES GiangVien(ID_GiangVien) ON DELETE CASCADE
+);
+GO
+
+-- 10. Bảng MonHoc_GiangVien
+CREATE TABLE MonHoc_GiangVien (
+    ID INT IDENTITY(1,1) PRIMARY KEY,
+    ID_GiangVien INT NOT NULL FOREIGN KEY REFERENCES GiangVien(ID_GiangVien) ON DELETE CASCADE,
+    ID_MonHoc INT NOT NULL FOREIGN KEY REFERENCES MonHoc(ID_MonHoc) ON DELETE CASCADE
+);
+GO
+
+-- 11. Bảng MonHoc_SinhVien
+CREATE TABLE MonHoc_SinhVien (
+    ID INT IDENTITY(1,1) PRIMARY KEY,
+    ID_SinhVien INT NOT NULL FOREIGN KEY REFERENCES SinhVien(ID_SinhVien) ON DELETE CASCADE,
+    ID_MonHoc INT NOT NULL FOREIGN KEY REFERENCES MonHoc(ID_MonHoc) ON DELETE CASCADE
+);
+GO
+
+-- 12. Bảng DiemDanh sử dụng MSSV thay vì ID_SinhVien
+CREATE TABLE DiemDanh (
+    ID INT IDENTITY(1,1) PRIMARY KEY,
+    MSSV NVARCHAR(50) NOT NULL,
+    ID_BuoiHoc INT NOT NULL FOREIGN KEY REFERENCES LichHoc(ID_BuoiHoc) ON DELETE CASCADE,
+    ThoiGian DATETIME DEFAULT GETDATE(),
+    TrangThai NVARCHAR(1), -- P = Có mặt, A = Vắng mặt, L = Muộn
+    CONSTRAINT FK_DiemDanh_SinhVien_MSSV FOREIGN KEY (MSSV) REFERENCES SinhVien(MSSV) ON DELETE CASCADE
+);
+GO
+
+select * from DiemDanh
